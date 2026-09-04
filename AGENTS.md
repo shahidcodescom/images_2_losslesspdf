@@ -42,8 +42,17 @@ images to a single PDF via a web UI and a Telegram bot (webhook).
 - PDF route handlers live under `src/app/api/**/route.ts` and must export
   `runtime = "nodejs"` (pdfkit/sharp need Node streams/Buffer).
 - Image→PDF logic is centralized in `src/lib/pdf.ts` so the web and bot
-  paths share one implementation, including the `Quality` preset.
+  paths share one implementation, including the `Quality` preset. The
+  lower-level `pagesToPdf()` accepts explicit page sizes + clickable link
+  annotations and is reused by both `imagesToPdf()` and the resume.io path.
 - Quality (`high` | `medium` | `low`) re-encodes JPEGs via sharp; PNGs
   are always embedded lossless. `parseQuality()` validates input.
+- resume.io → PDF lives in `src/lib/resume-io.ts` and uses resume.io's
+  server-side rendering service (`ssr.resume.tools`) — no headless
+  browser. It accepts a public share link `https://resume.io/r/<SecureID>`,
+  fetches page meta (viewport + links), downloads each page PNG, and
+  builds a sized PDF via `pagesToPdf()`. Exposed via
+  `src/app/api/resume-io/route.ts` (POST `{ url }`) and the bot's
+  `/resume <url>` command (a bare share link also works).
 - Per-chat bot state is in-memory (`src/lib/bot-handler.ts`); swap for a
   shared store if scaling horizontally.

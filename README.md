@@ -15,6 +15,10 @@ and [grammy](https://grammy.dev/).
   the download link.
 - **Telegram bot**: send images to the bot (as photos or files), then run
   `/convert` to get the PDF back as a document.
+- **resume.io → PDF**: paste a public resume.io share link
+  (`https://resume.io/r/<SecureID>`) in the web UI, or send it to the bot
+  with `/resume <url>`, to download the resume as a PDF. Uses resume.io's
+  server-side rendering service, so no headless browser is required.
 - Supports **JPEG** and **PNG** (pdfkit's native formats).
 
 ## Getting started
@@ -61,6 +65,9 @@ Open [http://localhost:3000](http://localhost:3000) for the web UI.
 - `/quality high|medium|low` — set the default output quality for this
   chat (default: `high`).
 - `/clear` — discard the images collected in this chat.
+- `/resume <url>` — download a public resume.io share link
+  (`https://resume.io/r/<SecureID>`) as a PDF. Sending just the URL (no
+  command) also works.
 - `/help` — show usage.
 
 ### Notes & limitations
@@ -83,14 +90,17 @@ src/
   app/
     api/
       convert/route.ts            # POST multipart -> PDF (web UI)
+      resume-io/route.ts          # POST {url} -> resume.io PDF (web UI + bot)
       telegram/webhook/route.ts   # Telegram update receiver
       telegram/setup/route.ts     # one-shot webhook registration
     layout.tsx
     page.tsx                      # web UI page
   components/
     ImageToPdf.tsx                # drag-drop + reorder + convert client UI
+    ResumeIoDownloader.tsx        # resume.io share-link -> PDF client UI
   lib/
-    pdf.ts                        # imagesToPdf() using pdfkit
+    pdf.ts                        # imagesToPdf() / pagesToPdf() using pdfkit
+    resume-io.ts                  # resume.io share-link -> PDF (render API)
     telegram.ts                   # Telegram API helpers (sendMessage, etc.)
     bot-handler.ts                # per-chat session + update handling
 ```

@@ -6,6 +6,7 @@ import {
   type ImageInput,
   type Quality,
 } from "./pdf";
+import { downloadResumeIoPdf, parseResumeIoUrl } from "./resume-io";
 import {
   downloadTelegramFile,
   sendMessage,
@@ -53,9 +54,11 @@ const HELP_TEXT = [
   "/convert \\[high|medium|low] — build the PDF from the images sent so far",
   "/quality high|medium|low — set output quality (default: high)",
   "/clear — discard the images collected in this chat",
+  "/resume <url> — download a resume\\.io share link as a PDF",
   "/help — show this help",
   "",
   "Quality controls JPEG re-encoding (q90/q70/q50) to trade file size for fidelity. PNGs are always embedded lossless.",
+  "For /resume, send a public share link like https://resume\\.io/r/<SecureID>\\.",
 ].join("\n");
 
 export async function handleTelegramUpdate(update: {
@@ -117,6 +120,20 @@ export async function handleTelegramUpdate(update: {
     return;
   }
 
+  // /resume <url> — download a resume.io share link as a PDF.
+  if (msg.text && /^\/resume(\s|$)/i.test(msg.text)) {
+    const arg = msg.text.slice(msg.text.indexOf("/resume") + 7).trim();
+    if (!arg || !parseResumeIoUrl(arg)) {
+      await sendMessage(
+        chatId,
+        "Usage: /resume <url>\nExample: /resume https://resume.io/r/abc123XYZ",
+      );
+      return;
+    }
+    await resumeIoAndSend(chatId, arg);
+    return;
+  }
+
   // Photo (Telegram sends multiple sizes; pick the largest = last).
   if (msg.photo && msg.photo.length > 0) {
     const largest = msg.photo[msg.photo.length - 1];
@@ -167,6 +184,11 @@ export async function handleTelegramUpdate(update: {
   }
 
   // Anything else
+  // A bare resume.io share link (no command) is treated as /resume.
+  if (msg.text && parseResumeIoUrl(msg.text)) {
+    await resumeIoAndSend(chatId, msg.text.trim());
+    return;
+  }
   await sendMessage(
     chatId,
     "Send me images (as photos or files), then /convert to build a PDF. /help for usage.",
@@ -201,5 +223,24 @@ async function convertAndSend(
     sessions.delete(chatId);
   } catch (err) {
     await sendMessage(chatId, `⚠️ Conversion failed: ${String(err)}`);
+  }
+}
+
+async function resumeIoAndSend(
+  chatId: number,
+  url: string,
+): Promise<void> {
+  await sendMessage(chatId, "⏳ Fetching resume from resume.io…");
+  try {
+    const { pdf, name, pages } = await downloadResumeIoPdf(url);
+    const sizeKb = (pdf.length / 1024).toFixed(0);
+    await sendDocument(
+      chatId,
+      pdf,
+      `${name}.pdf`,
+      `resume.io · ${pages} page(s) · ${sizeKb} KB`,
+    );
+  } catch (err) {
+    await sendMessage(chatId, `⚠️ Resume download failed: ${String(err)}`);
   }
 }

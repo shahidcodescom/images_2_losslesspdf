@@ -9,6 +9,28 @@ export type ImageInput = {
   data: Buffer | Uint8Array;
 };
 
+/** A single page to embed in a PDF, with an explicit page size (in points)
+ * and optional clickable link annotations. Coordinates use a top-left
+ * origin (pdfkit's default), matching the resume.io meta viewport space. */
+export type PdfPage = {
+  data: Buffer | Uint8Array;
+  mime: string;
+  /** Page width in points. */
+  width: number;
+  /** Page height in points. */
+  height: number;
+  /** Optional clickable rectangular links, in page coordinate space. */
+  links?: PdfLink[];
+};
+
+export type PdfLink = {
+  url: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 /** Output quality preset. PNGs are always embedded lossless; JPEGs are
  * re-encoded at the corresponding quality to reduce PDF file size. */
 export type Quality = "high" | "medium" | "low";
@@ -59,14 +81,43 @@ export async function imagesToPdf(
     throw new Error("No images provided");
   }
 
-  const doc = new PDFDocument({ autoFirstPage: false, bufferPages: true });
-
+  const pages: PdfPage[] = [];
   for (const img of images) {
     const data = Buffer.isBuffer(img.data) ? img.data : Buffer.from(img.data);
     const { data: embedData, mime } = await prepareImage(data, img.mime, quality);
     const { width, height } = measureImage(embedData, mime);
-    doc.addPage({ size: [width, height] });
-    doc.image(embedData, 0, 0, { width, height });
+    pages.push({ data: embedData, mime, width, height });
+  }
+  return pagesToPdf(pages, quality);
+}
+
+/**
+ * Build a PDF from pages whose size is given explicitly (in points). Each
+ * page's image is scaled to fill the page; optional clickable links are
+ * attached as PDF link annotations. Used by both the image→PDF path (which
+ * derives page size from image pixel dimensions) and the resume.io path
+ * (which uses the resume's viewport dimensions from its rendering meta).
+ */
+export async function pagesToPdf(
+  pages: PdfPage[],
+  quality: Quality = DEFAULT_QUALITY,
+): Promise<Buffer> {
+  if (pages.length === 0) {
+    throw new Error("No pages provided");
+  }
+
+  const doc = new PDFDocument({ autoFirstPage: false, bufferPages: true });
+
+  for (const page of pages) {
+    const data = Buffer.isBuffer(page.data) ? page.data : Buffer.from(page.data);
+    const { data: embedData } = await prepareImage(data, page.mime, quality);
+    doc.addPage({ size: [page.width, page.height] });
+    doc.image(embedData, 0, 0, { width: page.width, height: page.height });
+    if (page.links) {
+      for (const link of page.links) {
+        if (link.url) doc.link(link.x, link.y, link.width, link.height, link.url);
+      }
+    }
   }
 
   return await streamToBuffer(doc);
